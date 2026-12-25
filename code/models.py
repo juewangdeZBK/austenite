@@ -1,12 +1,7 @@
-"""
-models.py - U-Net 生成器 + PatchGAN 判别器
-✏️ 修改：Generator 最后一层 tanh → sigmoid，输出1通道
-"""
 import torch
 import torch.nn as nn
 
 
-# ============ U-Net 下采样块 ============
 class DownBlock(nn.Module):
     def __init__(self, in_ch, out_ch, use_bn=True):
         super().__init__()
@@ -20,7 +15,6 @@ class DownBlock(nn.Module):
         return self.block(x)
 
 
-# ============ U-Net 上采样块 ============
 class UpBlock(nn.Module):
     def __init__(self, in_ch, out_ch, use_dropout=False):
         super().__init__()
@@ -37,44 +31,38 @@ class UpBlock(nn.Module):
         return self.block(x)
 
 
-# ============ ✏️ U-Net 生成器（修改）============
 class UNetGenerator(nn.Module):
     def __init__(self, in_channels=3, out_channels=1, features=64, image_size=256):
-        """
-        ✏️ 修改点:
-          1. out_channels 默认 1
-          2. 最后一层 tanh 改为 sigmoid
-        """
         super().__init__()
-        # 256 → 128
+
         self.d1 = nn.Sequential(
             nn.Conv2d(in_channels, features, 4, 2, 1),
             nn.LeakyReLU(0.2, inplace=True)
         )
-        self.d2 = DownBlock(features, features * 2)  # 128→64
-        self.d3 = DownBlock(features * 2, features * 4)  # 64→32
-        self.d4 = DownBlock(features * 4, features * 8)  # 32→16
-        self.d5 = DownBlock(features * 8, features * 8)  # 16→8
-        self.d6 = DownBlock(features * 8, features * 8)  # 8→4
-        self.d7 = DownBlock(features * 8, features * 8)  # 4→2
-        self.d8 = nn.Sequential(  # 2→1 (bottleneck)
+        self.d2 = DownBlock(features, features * 2)
+        self.d3 = DownBlock(features * 2, features * 4)
+        self.d4 = DownBlock(features * 4, features * 8)
+        self.d5 = DownBlock(features * 8, features * 8)
+        self.d6 = DownBlock(features * 8, features * 8)
+        self.d7 = DownBlock(features * 8, features * 8)
+        self.d8 = nn.Sequential(
             nn.Conv2d(features * 8, features * 8, 4, 2, 1),
             nn.ReLU(inplace=True)
         )
 
-        # Decoder
-        self.u1 = UpBlock(features * 8, features * 8, use_dropout=True)  # 1→2
-        self.u2 = UpBlock(features * 16, features * 8, use_dropout=True)  # 2→4
-        self.u3 = UpBlock(features * 16, features * 8, use_dropout=True)  # 4→8
-        self.u4 = UpBlock(features * 16, features * 8)  # 8→16
-        self.u5 = UpBlock(features * 16, features * 4)  # 16→32
-        self.u6 = UpBlock(features * 8, features * 2)  # 32→64
-        self.u7 = UpBlock(features * 4, features)  # 64→128
 
-        # ✏️ 关键修改：最后一层 tanh → sigmoid
+        self.u1 = UpBlock(features * 8, features * 8, use_dropout=True)
+        self.u2 = UpBlock(features * 16, features * 8, use_dropout=True)
+        self.u3 = UpBlock(features * 16, features * 8, use_dropout=True)
+        self.u4 = UpBlock(features * 16, features * 8)
+        self.u5 = UpBlock(features * 16, features * 4)
+        self.u6 = UpBlock(features * 8, features * 2)
+        self.u7 = UpBlock(features * 4, features)
+
+
         self.final = nn.Sequential(
             nn.ConvTranspose2d(features * 2, out_channels, 4, 2, 1),
-            nn.Sigmoid()  # ✏️ 输出 [0,1]，1=晶界概率
+            nn.Sigmoid()
         )
 
     def forward(self, x):
@@ -97,16 +85,10 @@ class UNetGenerator(nn.Module):
         return self.final(torch.cat([u7, d1], 1))
 
 
-# ============ ✏️ PatchGAN 判别器（修改）============
 class Discriminator(nn.Module):
     def __init__(self, in_channels_x=3, in_channels_y=1, features=64):
-        """
-        ✏️ 修改：接受两个输入通道数参数
-          in_channels_x: 条件图（IPF）通道数 = 3
-          in_channels_y: 目标图（晶界）通道数 = 1
-        """
         super().__init__()
-        in_channels = in_channels_x + in_channels_y  # 3 + 1 = 4
+        in_channels = in_channels_x + in_channels_y
 
         self.model = nn.Sequential(
             nn.Conv2d(in_channels, features, 4, 2, 1),
@@ -128,12 +110,10 @@ class Discriminator(nn.Module):
         )
 
     def forward(self, x, y):
-        """x: 条件图[B,3,H,W], y: 目标/生成图[B,1,H,W]"""
         xy = torch.cat([x, y], dim=1)
         return self.model(xy)
 
 
-# ============ 测试 ============
 if __name__ == "__main__":
     x = torch.randn(2, 3, 256, 256)
     y = torch.randn(2, 1, 256, 256)
@@ -142,7 +122,7 @@ if __name__ == "__main__":
     disc = Discriminator(in_channels_x=3, in_channels_y=1)
 
     y_fake = gen(x)
-    print(f"Generator输出: {y_fake.shape}, 范围: [{y_fake.min():.3f}, {y_fake.max():.3f}]")
+    print(f"Generator output: {y_fake.shape}, range: [{y_fake.min():.3f}, {y_fake.max():.3f}]")
 
     d_out = disc(x, y_fake)
-    print(f"Discriminator输出: {d_out.shape}")
+    print(f"Discriminator output: {d_out.shape}")
